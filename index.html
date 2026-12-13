@@ -65,6 +65,10 @@ label.l{font-size:.8rem;color:var(--sub);display:block;margin-top:10px}
 #fab.bn{animation:bn .8s ease-out 1}
 main{padding-bottom:96px!important}
 #fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));box-shadow:0 4px 14px #000a;z-index:6}
+.sl{list-style:none;padding:0;margin:16px 0}
+.sl li{display:flex;align-items:center;gap:8px;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:6px 6px 6px 14px;margin:12px 0}
+.sl li span{flex:1;font-size:.95rem;line-height:1.7}
+.sl .x{min-width:44px;min-height:44px;font-size:1.3rem;font-weight:700;padding:0}
 </style>
 </head>
 <body>
@@ -102,7 +106,8 @@ main{padding-bottom:96px!important}
     <button class="b" data-k="d">✔ 決定事項</button>
     <button class="b" data-k="m">📋 議事録</button>
   </div>
-  <textarea id="sum" placeholder="要約"></textarea>
+  <ul id="sl" class="sl hide"></ul>
+  <textarea id="sum" class="hide" placeholder="要約"></textarea>
   <div class="row">
     <button class="b" id="bTxt">⬇ .txt保存</button>
     <button class="b" id="bCp">📋 コピー</button>
@@ -115,7 +120,7 @@ main{padding-bottom:96px!important}
 <h2>使い方・ヘルプ</h2>
 <h4>🎤 マイクの許可</h4><p>「開始」を押すとマイクの許可を聞かれます。「許可」を選んでください。拒否した場合は、ブラウザのアドレスバー横の鍵／設定アイコン → サイトの設定 → マイク を「許可」に変更し、画面を読み込み直してください。音声認識はChrome・Edge・Safariなど対応ブラウザで動作します。</p>
 <h4>🔒 保存とバックアップ</h4><p>文字起こしやメモはすべてこの端末の中だけに保存され、開発者のサーバーには送られません。そのため、端末の変更やブラウザのデータ削除で消えることがあります。大切なメモは「設定」→「バックアップファイルを書き出す」で保存しておき、「バックアップから復元」で戻せます。</p>
-<h4>✨ 要約の使い方</h4><p>文字起こしのあとに「箇条書き」「決定事項」「議事録」を押すと、端末内で整形されます。端末内AIが使える環境ではそれを優先し、使えない場合はルールに基づく整形で動作します。結果は自由に編集できます。</p>
+<h4>✨ 要約の使い方</h4><p>「箇条書き」「決定事項」は、話し言葉を短く整えた一覧で表示されます。いらない項目は右の「×」で消せます。「議事録」は文章として編集できます。端末内AIが使える環境ではそれを優先します。</p>
 <h4>🔑 パスコード</h4><p>「設定」から4桁のパスコードを設定できます（初期はオフ）。起動時と、アプリに戻った時にロック画面が出ます。忘れた場合は復元できませんのでご注意ください。</p>
 <div class="row"><button class="b p" data-close="mHelp">閉じる</button></div></div></div>
 
@@ -123,6 +128,9 @@ main{padding-bottom:96px!important}
 <h2>設定</h2>
 <h4>パスコード：<span id="pst">オフ</span></h4>
 <div class="row"><button class="b" id="bPset">設定・変更する</button><button class="b" id="bPoff">解除する</button></div>
+<h4>カテゴリー</h4>
+<div class="row" id="catL"></div>
+<div class="row"><input id="catN" maxlength="12" placeholder="新しいカテゴリー" aria-label="新しいカテゴリー" style="flex:1"><button class="b" id="bCat">追加</button></div>
 <h4>バックアップ</h4>
 <div class="row"><button class="b" id="bBk">⬇ バックアップファイルを書き出す</button><button class="b" id="bRs">⬆ バックアップから復元</button></div>
 <input type="file" id="fRs" accept=".json,application/json" class="hide">
@@ -145,7 +153,10 @@ main{padding-bottom:96px!important}
 document.addEventListener('DOMContentLoaded',function(){
 'use strict';
 var $=function(i){return document.getElementById(i)};
-var TAGS=['会議','アイデア','医療','プライベート'];
+var DEFC=['打ち合わせ','ひらめき','生活','ひみつ'],CK='summaris_cats',TAGS=DEFC.slice();
+try{var cj=JSON.parse(ls(CK)||'null');if(Array.isArray(cj))TAGS=cj.filter(function(x){return typeof x==='string'&&x})}catch(e){}
+var TMAP={'会議':'打ち合わせ','アイデア':'ひらめき','医療':'ひみつ','プライベート':'生活'};
+function saveCats(){ls(CK,JSON.stringify(TAGS))}
 var notes=[],cur=null,db=null,useLS=false,fTag='',tmr=null,tt=null;
 var LSK='summaris_notes',PK='summaris_pass',IK='summaris_inst';
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
@@ -201,13 +212,13 @@ function renderList(){
 $('q').oninput=renderList;$('sort').onchange=renderList;
 
 /* ===== editor ===== */
-function openNote(n){cur=n;$('ti').value=n.title||'';$('raw').value=n.raw||'';$('sum').value=n.sum||'';$('itm').textContent='';acc=0;renderTagE();pinUi();show('vList',false);show('vEdit',true);show('fab',false);window.scrollTo(0,0)}
-function newNote(){var t=Date.now();var n={id:uid(),title:autoTitle(),created:t,updated:t,raw:'',sum:'',tags:[],pin:false};notes.push(n);put(n);openNote(n)}
-function renderTagE(){var w=$('tagE');w.textContent='';TAGS.forEach(function(t){var on=cur.tags.indexOf(t)>=0;w.appendChild(chip(t,on,function(){var i=cur.tags.indexOf(t);if(i>=0)cur.tags.splice(i,1);else cur.tags.push(t);renderTagE();touch(true)}))})}
+function openNote(n){cur=n;$('ti').value=n.title||'';$('raw').value=n.raw||'';$('sum').value=n.sum||'';renderSum();$('itm').textContent='';acc=0;renderTagE();pinUi();show('vList',false);show('vEdit',true);show('fab',false);window.scrollTo(0,0)}
+function newNote(){var t=Date.now();var n={id:uid(),title:autoTitle(),created:t,updated:t,raw:'',sum:'',tags:[],pin:false,items:[],kind:''};notes.push(n);put(n);openNote(n)}
+function renderTagE(){var w=$('tagE');w.textContent='';TAGS.concat(cur.tags.filter(function(t){return TAGS.indexOf(t)<0})).forEach(function(t){var on=cur.tags.indexOf(t)>=0;w.appendChild(chip(t,on,function(){var i=cur.tags.indexOf(t);if(i>=0)cur.tags.splice(i,1);else cur.tags.push(t);renderTagE();touch(true)}))})}
 function pinUi(){var b=$('bPin');b.textContent=cur.pin?'📌 ピン留め中':'☆ ピン留め';b.classList.toggle('on',!!cur.pin)}
 function touch(now){
   if(!cur)return;
-  cur.title=$('ti').value.trim()||autoTitle();cur.raw=$('raw').value;cur.sum=$('sum').value;cur.updated=Date.now();
+  cur.title=$('ti').value.trim()||autoTitle();cur.raw=$('raw').value;if(cur.kind==='b'||cur.kind==='d')cur.sum=cur.items.join('\n');else cur.sum=$('sum').value;cur.updated=Date.now();
   clearTimeout(tmr);
   if(now){put(cur)}else tmr=setTimeout(function(){put(cur)},500);
 }
@@ -251,36 +262,79 @@ function lines(t){return t.split('\n').map(function(l){return l.replace(/^\[\d+:
 function sents(t){var o=[],seen={};lines(t).forEach(function(l){(l.match(/[^。！？!?]+[。！？!?]?/g)||[]).forEach(function(s){s=s.trim();if(s.length>1&&!seen[s]){seen[s]=1;o.push(s)}})});return o}
 var RD=/決定|決まり|決め|することにな|で行く|でいく|にします|とします|合意|確定|承認|採用|方針|ことにし/;
 var RT=/お願い|確認|対応|までに|やっておく|送る|連絡|準備|手配|検討|提出|予約/;
+function clean(x){
+  x=x.replace(/[。！？!?]+$/,'').replace(/(えーっと|えーと|えっと|えー|あのー|あの、|そのー|うーん|なんか|まあ)[、,]?/g,'');
+  var p;do{p=x;x=x.replace(/^(で[、,\s]+|(それで|あとは|あと(?!で)|じゃあ|でも|だから|というか|ていうか|やっぱり|やっぱ)[、,\s]*)/,'')}while(x!==p);
+  return x.trim();
+}
+function trail(x){return x.replace(/(んですけど|んですが|んだけど|かなと思ってて|かなと思っていて|かなと思っています|かなと思います|かなと思う|かなって思ってて|かなって|と思ってて|と思っていて|なんですけど|なんですが|なんだけど|ですけど|ですが|なんですよね|んですよね|ですよね|だよね|ですね|っていう感じ|という感じ|みたいな感じ|って感じ|感じです)[、,\s]*$/,'').replace(/[、,\s]+$/,'').trim()}
+function chunk(x){
+  x=x.replace(/(ので|けれど|けど|ですが|ですけど)(?=[^、,]{8,})/g,'$1、');
+  var o=[],c='';
+  x.split(/[、,]/).forEach(function(y){y=trail(y.trim());if(!y)return;if(c&&(c+y).length>40){o.push(c);c=y}else c=c?c+'、'+y:y});
+  if(c)o.push(c);return o;
+}
+function ruleItems(k,t){
+  var b=sents(t);
+  if(k==='d')b=b.filter(function(x){return RD.test(x)});
+  if(k==='t')b=b.filter(function(x){return RT.test(x)});
+  var o=[],seen={};
+  b.forEach(function(x){chunk(clean(x)).forEach(function(c){c=trail(c);if(c.length>50)c=c.slice(0,49)+'…';if(c.length>=4&&!seen[c]){seen[c]=1;o.push(c)}})});
+  return o;
+}
 function ruleSum(k,t){
-  var s=sents(t);if(!s.length)return '';
-  var bl=function(a){return a.map(function(x){return '・'+x.replace(/[。]$/,'')}).join('\n')};
-  var d=s.filter(function(x){return RD.test(x)}),td=s.filter(function(x){return RT.test(x)});
-  if(k==='b')return bl(s);
-  if(k==='d')return d.length?'【決定事項】\n'+bl(d):'【決定事項】\n決定事項らしい発言は見つかりませんでした。\n（「決定」「することになった」などの言葉を含む文を抽出します）';
+  var s=ruleItems('b',t);if(!s.length)return '';
+  var d=ruleItems('d',t),td=ruleItems('t',t),bl=function(a){return a.map(function(x){return '・'+x}).join('\n')};
   return '【議事録】\n件名：'+$('ti').value+'\n日時：'+fmt(cur.created)+'\n\n■ 内容\n'+bl(s)+'\n\n■ 決定事項\n'+(d.length?bl(d):'・特になし')+'\n\n■ 宿題・確認事項\n'+(td.length?bl(td):'・特になし');
 }
 function aiSum(k,t){
   try{
     if(!self.LanguageModel||!LanguageModel.availability)return Promise.resolve(null);
-    var kd={b:'見やすい箇条書き',d:'決定事項だけの箇条書き',m:'議事録形式（内容・決定事項・宿題）'}[k];
+    var kd={b:'1項目30〜50文字程度の短い箇条書き',d:'決定事項だけの短い箇条書き（1項目30〜50文字程度）',m:'議事録形式（内容・決定事項・宿題）'}[k];
     return LanguageModel.availability().then(function(a){
       if(a!=='available')return null;
       return LanguageModel.create().then(function(s){return s.prompt('次の文字起こしを日本語で'+kd+'にまとめてください。事実を追加しないこと。\n\n'+t.slice(0,6000)).then(function(r){try{s.destroy()}catch(e){}return r})});
     }).catch(function(){return null});
   }catch(e){return Promise.resolve(null)}
 }
+function parseItems(r){return r.split('\n').map(function(l){return l.replace(/^\s*[・•\-\*✔●]\s*/,'').trim()}).filter(function(l){return l&&!/^【.*】$/.test(l)})}
+function renderSum(){
+  var L=$('sl'),T=$('sum');if(!cur||!L||!T)return;
+  var lst=cur.kind==='b'||cur.kind==='d';L.textContent='';
+  if(lst)cur.items.forEach(function(x,i){
+    var li=document.createElement('li'),sp=document.createElement('span'),b=document.createElement('button');
+    sp.textContent=(cur.kind==='d'?'✔ ':'• ')+x;b.className='b x';b.textContent='×';b.setAttribute('aria-label','この項目を削除');
+    b.onclick=function(){cur.items.splice(i,1);renderSum();touch(true)};
+    li.appendChild(sp);li.appendChild(b);L.appendChild(li);
+  });
+  L.classList.toggle('hide',!(lst&&cur.items.length));
+  T.classList.toggle('hide',lst||!(cur.kind==='m'||T.value));
+}
 document.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){
-  var t=$('raw').value;if(!t.trim()){toast('先に文字起こし（または入力）をしてください');return}
+  if(!cur)return;
+  var t=$('raw').value;if(!t.trim()){toast('先に文字起こしをしてください');return}
   var k=b.getAttribute('data-k');toast('整形しています…');
   aiSum(k,t).then(function(r){
-    var ai=!!(r&&r.trim());var out=ai?r.trim():ruleSum(k,t);
-    if($('sum').value&&!confirm('いまの要約を置き換えますか？'))return;
-    $('sum').value=out;touch(true);toast(ai?'端末内AIで整形しました':'整形しました');
+    var ai=!!(r&&r.trim()),it=[],tx='';
+    if(k==='m')tx=ai?r.trim():ruleSum('m',t);
+    else{it=ai?parseItems(r):ruleItems(k,t);if(!it.length){toast(k==='d'?'決定事項らしい発言は見つかりませんでした':'項目を作れませんでした');return}}
+    var has=(cur.kind==='b'||cur.kind==='d')?cur.items.length>0:!!$('sum').value;
+    if(has&&!confirm('いまの要約を置き換えますか？'))return;
+    cur.kind=k;
+    if(k==='m'){cur.items=[];$('sum').value=tx}else{cur.items=it;$('sum').value=''}
+    renderSum();touch(true);toast(ai?'端末内AIで整形しました':'整形しました');
   });
 }});
+function renderCats(){
+  var w=$('catL');if(!w)return;w.textContent='';
+  TAGS.forEach(function(t,i){var b=document.createElement('button');b.className='b';b.textContent=t+' ×';b.setAttribute('aria-label',t+'を削除');
+    b.onclick=function(){if(confirm('「'+t+'」を削除しますか？\nこのカテゴリーが付いたメモは消えません。')){TAGS.splice(i,1);saveCats();if(fTag===t)fTag='';renderCats();renderList();if(cur)renderTagE()}};
+    w.appendChild(b)});
+}
+$('bCat').onclick=function(){var v=($('catN').value||'').trim();if(!v)return;if(TAGS.indexOf(v)>=0){toast('同じ名前があります');return}TAGS.push(v);saveCats();$('catN').value='';renderCats();renderList();if(cur)renderTagE();toast('追加しました')};
 
 /* ===== export ===== */
-function fullText(){return $('ti').value+'\n'+fmt(cur.created)+(cur.tags.length?'\nタグ：'+cur.tags.join('、'):'')+'\n\n【要約】\n'+($('sum').value||'（なし）')+'\n\n【原文】\n'+($('raw').value||'（なし）')+'\n'}
+function fullText(){return $('ti').value+'\n'+fmt(cur.created)+(cur.tags.length?'\nタグ：'+cur.tags.join('、'):'')+'\n\n【要約】\n'+((cur.kind==='b'||cur.kind==='d'?cur.items.map(function(x){return '・'+x}).join('\n'):$('sum').value)||'（なし）')+'\n\n【原文】\n'+($('raw').value||'（なし）')+'\n'}
 function dl(name,text,type){try{var b=new Blob([text],{type:type}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u)},1500);return true}catch(e){toast('ファイルを保存できませんでした');return false}}
 $('bTxt').onclick=function(){if(dl(($('ti').value||'memo').replace(/[\\/:*?"<>|]/g,'_')+'.txt',fullText(),'text/plain'))toast('.txtを保存しました')};
 $('bCp').onclick=function(){var t=fullText();
@@ -288,16 +342,16 @@ $('bCp').onclick=function(){var t=fullText();
   try{navigator.clipboard.writeText(t).then(function(){toast('コピーしました')},fb)}catch(e){fb()}};
 
 /* ===== backup ===== */
-$('bBk').onclick=function(){touch(true);var d=new Date();if(dl('summaris-backup-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'.json',JSON.stringify({app:'summaris',v:1,notes:notes}),'application/json'))toast('バックアップを書き出しました')};
+$('bBk').onclick=function(){touch(true);var d=new Date();if(dl('summaris-backup-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'.json',JSON.stringify({app:'summaris',v:1,cats:TAGS,notes:notes}),'application/json'))toast('バックアップを書き出しました')};
 $('bRs').onclick=function(){$('fRs').click()};
 $('fRs').onchange=function(){
   var f=this.files&&this.files[0];if(!f)return;var r=new FileReader();
   r.onload=function(){try{
     var o=JSON.parse(r.result);if(!o||o.app!=='summaris'||!Array.isArray(o.notes))throw 0;
     var c=0;o.notes.forEach(function(n){if(!n||!n.id)return;var i=notes.findIndex(function(x){return x.id===n.id});
-      var m={id:String(n.id),title:n.title||'無題',created:n.created||Date.now(),updated:n.updated||Date.now(),raw:n.raw||'',sum:n.sum||'',tags:Array.isArray(n.tags)?n.tags:[],pin:!!n.pin};
+      var m={id:String(n.id),title:n.title||'無題',created:n.created||Date.now(),updated:n.updated||Date.now(),raw:n.raw||'',sum:n.sum||'',tags:Array.isArray(n.tags)?n.tags.map(function(t){return TMAP[t]||t}):[],pin:!!n.pin,items:Array.isArray(n.items)?n.items:[],kind:n.kind||''};
       if(i>=0){if(notes[i].updated<m.updated){notes[i]=m;put(m);c++}}else{notes.push(m);put(m);c++}});
-    renderList();toast(c+'件のノートを復元しました');
+    if(Array.isArray(o.cats)){o.cats.forEach(function(x){if(typeof x==='string'&&x&&TAGS.indexOf(x)<0)TAGS.push(x)});saveCats()}renderList();toast(c+'件のノートを復元しました');
   }catch(e){toast('バックアップファイルを読み込めませんでした')}};
   r.onerror=function(){toast('ファイルを読み込めませんでした')};
   try{r.readAsText(f)}catch(e){toast('ファイルを読み込めませんでした')}this.value='';
@@ -336,7 +390,7 @@ window.addEventListener('pagehide',function(){try{touch(true)}catch(e){}});
 
 /* ===== help / settings ===== */
 $('bHelp').onclick=function(){show('mHelp',true)};
-$('bSet').onclick=function(){pstUi();$('stInfo').textContent='ノート数：'+notes.length+'件 ／ 保存先：'+(useLS?'端末内（簡易）':'端末内データベース');show('mSet',true)};
+$('bSet').onclick=function(){pstUi();renderCats();$('stInfo').textContent='ノート数：'+notes.length+'件 ／ 保存先：'+(useLS?'端末内（簡易）':'端末内データベース');show('mSet',true)};
 
 /* ===== install banner ===== */
 var dp=null,iosHint=/iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -351,7 +405,7 @@ try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').
 
 /* ===== init ===== */
 lockIf();
-loadAll().then(function(a){notes=(a||[]).map(function(n){n.tags=n.tags||[];return n});renderList()}).catch(function(){renderList()});
+loadAll().then(function(a){notes=(a||[]).map(function(n){n.tags=(n.tags||[]).map(function(t){return TMAP[t]||t});n.items=Array.isArray(n.items)?n.items:[];n.kind=n.kind||'';return n});renderList()}).catch(function(){renderList()});
 renderList();
 });
 </script>
