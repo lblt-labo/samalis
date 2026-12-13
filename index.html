@@ -61,6 +61,9 @@ label.l{font-size:.8rem;color:var(--sub);display:block;margin-top:10px}
 #toast.s{opacity:1}
 #inst{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:var(--card);border:2px solid var(--ac);border-radius:14px;padding:12px;z-index:30;transform:translateY(160%);transition:transform .5s}
 #inst.s{transform:none}
+@keyframes bn{0%,100%{transform:translateY(0)}35%{transform:translateY(-22px)}65%{transform:translateY(-6px)}}
+#fab.bn{animation:bn .8s ease-out 1}
+main{padding-bottom:96px!important}
 #fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));box-shadow:0 4px 14px #000a;z-index:6}
 </style>
 </head>
@@ -77,7 +80,7 @@ label.l{font-size:.8rem;color:var(--sub);display:block;margin-top:10px}
   <div class="row" id="tagF"></div>
   <select id="sort" aria-label="並び順"><option value="u">更新が新しい順</option><option value="c">作成が新しい順</option><option value="o">作成が古い順</option></select>
   <div id="list"></div>
-  <p id="empty" class="hide" style="color:var(--sub);text-align:center;margin-top:40px">まだノートがありません</p>
+  <div id="empty" class="hide" style="text-align:center;margin:18vh 0 0"><button class="b p" id="bFirst" style="min-height:64px;font-size:1.15rem;padding:14px 28px">最初のメモを作成する</button></div>
 </section>
 <section id="vEdit" class="hide">
   <div class="row">
@@ -106,7 +109,7 @@ label.l{font-size:.8rem;color:var(--sub);display:block;margin-top:10px}
   </div>
 </section>
 </main>
-<button class="b p" id="fab">＋ 新しいノート</button>
+<button class="b p" id="fab">＋ 新しいメモ</button>
 
 <div class="ov hide" id="mHelp"><div class="md" role="dialog" aria-label="使い方">
 <h2>使い方・ヘルプ</h2>
@@ -214,10 +217,12 @@ function closeNote(){
   stopRec();touch(true);
   if(cur&&!cur.raw.trim()&&!cur.sum.trim()&&/^メモ /.test(cur.title)){notes=notes.filter(function(n){return n!==cur});del(cur.id)}
   cur=null;show('vEdit',false);show('vList',true);show('fab',true);renderList();
+  if(notes.length===1&&!ls('summaris_bounced')){ls('summaris_bounced','1');var f=$('fab');if(f){f.classList.remove('bn');void f.offsetWidth;f.classList.add('bn');f.onanimationend=function(){f.classList.remove('bn')}}}
 }
 $('bBack').onclick=closeNote;
 $('bDel').onclick=function(){if(confirm('このノートを削除しますか？（元に戻せません）')){stopRec();var id=cur.id;notes=notes.filter(function(n){return n!==cur});del(id);cur=null;show('vEdit',false);show('vList',true);show('fab',true);renderList();toast('削除しました')}};
 $('fab').onclick=newNote;
+if($('bFirst'))$('bFirst').onclick=newNote;
 
 /* ===== speech ===== */
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,want=false,t0=0,acc=0;
